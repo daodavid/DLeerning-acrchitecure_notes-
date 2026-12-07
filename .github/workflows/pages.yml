@@ -1,0 +1,56 @@
+name: Publish notebooks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Convert notebooks to HTML
+        run: |
+          pip install nbconvert
+          mkdir -p _site
+          jupyter nbconvert notebooks/*.ipynb --to html --output-dir _site
+          python - << 'PY'
+          from pathlib import Path
+          pages = sorted(Path("_site").glob("*.html"))
+          items = "\n".join(
+              f'<li><a href="{p.name}">{p.stem.replace("_", " ")}</a></li>'
+              for p in pages
+          )
+          Path("_site/index.html").write_text(
+              "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+              "<title>Deep Learning architecture notes</title></head><body>"
+              "<h1>Deep Learning architecture notes</h1><ul>"
+              f"{items}</ul></body></html>\n"
+          )
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
